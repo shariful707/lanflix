@@ -1,0 +1,10 @@
+node_modules/
+data/
+cache/
+tools/
+dist/
+*.log
+.env
+.claude-flow/
+release/
+.playwright-mcp/
