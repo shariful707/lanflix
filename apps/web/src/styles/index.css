@@ -144,3 +144,16 @@ a:focus-visible,
 .text-shadow {
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
 }
+
+/* page transition: pure CSS so a page can never get stuck at opacity 0 */
+.page-fade {
+  animation: page-fade-in 0.25s ease-out;
+}
+@keyframes page-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

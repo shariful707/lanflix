@@ -1,6 +1,5 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
 import { useProfiles, useServerInfo } from './lib/queries';
 import { useProfile } from './store';
 import { Navbar } from './components/Navbar';
@@ -47,11 +46,10 @@ function GuestLayout() {
   return (
     <>
       <Navbar />
-      <AnimatePresence mode="wait">
-        <motion.main key={loc.pathname} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}>
-          <Outlet />
-        </motion.main>
-      </AnimatePresence>
+      {/* CSS fade (not framer AnimatePresence): it can never leave the page stuck invisible */}
+      <main key={loc.pathname} className="page-fade">
+        <Outlet />
+      </main>
       <DetailsModal />
       <footer className="px-4 pb-10 pt-6 text-xs text-muted/70 sm:px-8 lg:px-12">Streaming from the host PC on your local network.</footer>
     </>
