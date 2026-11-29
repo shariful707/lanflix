@@ -78,6 +78,23 @@ if (-not $NoRestart) {
   if ($svc) {
     Write-Host '  - Starting the LANFlix service' -ForegroundColor Cyan
     Start-Service $svc.Name
+    $startup = [Environment]::GetFolderPath('Startup')
+    $trayLnk = Join-Path $startup 'LANFlix tray.lnk'
+    if (-not (Test-Path $trayLnk)) {
+      Write-Host '  - Adding the tray icon to Windows startup' -ForegroundColor Cyan
+      $s = (New-Object -ComObject WScript.Shell).CreateShortcut($trayLnk)
+      $s.TargetPath = Join-Path $env:WINDIR 'System32\wscript.exe'
+      $s.Arguments = "`"$(Join-Path $Root 'scripts\tray-hidden.vbs')`""
+      $s.WorkingDirectory = $Root
+      $ico = Join-Path $Root 'apps\web\public\favicon.ico'
+      if (Test-Path $ico) { $s.IconLocation = $ico }
+      $s.Save()
+    }
+    # restart the tray so it runs the new code; explorer launches it as you, not as administrator
+    Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" -ErrorAction SilentlyContinue |
+      Where-Object { $_.CommandLine -like '*tray.cjs*--attach*' } |
+      ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    Start-Process explorer.exe "`"$trayLnk`""
   }
   else {
     Write-Host '  - Starting LANFlix' -ForegroundColor Cyan

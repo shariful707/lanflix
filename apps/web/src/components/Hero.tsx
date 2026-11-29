@@ -43,7 +43,12 @@ export function Hero({ movie }: { movie: MovieDetail }) {
 
       <AnimatePresence>
         {trailer && ytKey && (
-          <motion.div className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: trailerReady ? 1 : 0 }} transition={{ duration: 1.2 }}>
+          <motion.div
+            className="absolute inset-0"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: trailerReady ? 1 : 0 }}
+            transition={{ duration: 1.2 }}
+          >
             <iframe
               title="Trailer"
               src={`${movie.trailerUrl}?autoplay=1&mute=1&controls=0&loop=1&playlist=${ytKey}&modestbranding=1&playsinline=1&rel=0&iv_load_policy=3&disablekb=1`}
@@ -61,36 +66,62 @@ export function Hero({ movie }: { movie: MovieDetail }) {
       <div className="absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/60 to-transparent" />
 
       <div className="relative flex h-full max-w-3xl flex-col justify-end px-4 pb-[16vh] sm:px-8 md:pb-[22vh] lg:px-12">
-        <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.9, delay: 0.25, ease: [0.16, 1, 0.3, 1] }}>
+        <motion.div
+          initial={{ opacity: 0, y: 24 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.9, delay: 0.25, ease: [0.16, 1, 0.3, 1] }}
+        >
           {movie.logo ? (
-            <img src={movie.logo} alt={movie.title} className="mb-5 max-h-36 w-auto max-w-[min(80vw,520px)] object-contain object-left drop-shadow-[0_6px_24px_rgba(0,0,0,.6)] md:max-h-44" />
+            <img
+              src={movie.logo}
+              alt={movie.title}
+              className="mb-5 max-h-36 w-auto max-w-[min(80vw,520px)] object-contain object-left drop-shadow-[0_6px_24px_rgba(0,0,0,.6)] md:max-h-44"
+            />
           ) : (
-            <h1 className="text-shadow mb-4 font-display text-6xl leading-[0.9] tracking-wide sm:text-7xl md:text-8xl lg:text-[7.5rem]">{movie.title}</h1>
+            <h1 className="text-shadow mb-4 font-display text-6xl leading-[0.9] tracking-wide sm:text-7xl md:text-8xl lg:text-[7.5rem]">
+              {movie.title}
+            </h1>
           )}
           <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink/85">
-            {movie.rating != null && <span className="font-semibold text-emerald-400">{Math.round(movie.rating * 10)}% match</span>}
+            {movie.rating != null && (
+              <span className="font-semibold text-emerald-400">{Math.round(movie.rating * 10)}% match</span>
+            )}
             {movie.year && <span>{movie.year}</span>}
-            {movie.maturityRating && <span className="rounded-sm border border-ink/40 px-1.5 text-xs">{movie.maturityRating}</span>}
+            {movie.maturityRating && (
+              <span className="rounded-sm border border-ink/40 px-1.5 text-xs">{movie.maturityRating}</span>
+            )}
             {movie.series ? (
-              <span>{movie.series.seasons.length > 1 ? `${movie.series.seasons.length} Seasons` : `${movie.series.seasons[0]?.episodes.length ?? 0} Episodes`}</span>
+              <span>
+                {movie.series.seasons.length > 1
+                  ? `${movie.series.seasons.length} Seasons`
+                  : `${movie.series.seasons[0]?.episodes.length ?? 0} Episodes`}
+              </span>
             ) : movie.runtimeMin ? (
               <span>{fmtRuntime(movie.runtimeMin)}</span>
             ) : null}
-            {movie.quality && <span className="rounded-sm border border-ink/40 px-1 text-[10px] font-bold">{movie.quality}</span>}
+            {movie.quality && (
+              <span className="rounded-sm border border-ink/40 px-1 text-[10px] font-bold">
+                {movie.quality}
+              </span>
+            )}
           </div>
-          {movie.overview && <p className="text-shadow mb-6 line-clamp-3 max-w-xl text-sm text-ink/90 sm:text-base md:text-lg">{movie.overview}</p>}
+          {movie.overview && (
+            <p className="text-shadow mb-6 line-clamp-3 max-w-xl text-sm text-ink/90 sm:text-base md:text-lg">
+              {movie.overview}
+            </p>
+          )}
           <div className="flex gap-3">
             <button
               onClick={() => nav(`/watch/${movie.series?.playId ?? movie.id}`)}
-              className="flex items-center gap-2 rounded-md bg-ink px-6 py-2.5 text-base font-bold text-black transition hover:bg-ink/80 sm:px-8 sm:text-lg"
+              className="flex items-center gap-1.5 whitespace-nowrap rounded-md bg-ink px-4 py-2.5 text-sm font-bold text-black transition hover:bg-ink/80 sm:px-8 sm:text-lg"
             >
-              <PlayIcon size={26} /> {movie.series ? movie.series.playLabel : resume ? 'Resume' : 'Play'}
+              <PlayIcon size={22} /> {movie.series ? movie.series.playLabel : resume ? 'Resume' : 'Play'}
             </button>
             <button
               onClick={() => open(movie.id)}
-              className="flex items-center gap-2 rounded-md bg-white/20 px-5 py-2.5 text-base font-semibold backdrop-blur-sm transition hover:bg-white/30 sm:px-7 sm:text-lg"
+              className="flex items-center gap-1.5 whitespace-nowrap rounded-md bg-white/20 px-4 py-2.5 text-sm font-semibold backdrop-blur-sm transition hover:bg-white/30 sm:px-7 sm:text-lg"
             >
-              <InfoIcon size={24} /> More Info
+              <InfoIcon size={20} /> More Info
             </button>
           </div>
         </motion.div>

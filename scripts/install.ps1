@@ -264,6 +264,13 @@ foreach ($d in @($desktop, $startMenu)) {
 }
 New-Shortcut $startMenu 'Start LANFlix server' (Join-Path $Root 'START.bat')
 Ok 'Desktop and Start Menu shortcuts created'
+if ($serviceInstalled) {
+  # the service runs invisibly, so show a tray icon (who's watching + notifications) when you log in
+  $trayLnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'LANFlix tray.lnk'
+  New-Shortcut ([Environment]::GetFolderPath('Startup')) 'LANFlix tray' (Join-Path $env:WINDIR 'System32\wscript.exe') "`"$(Join-Path $Root 'scripts\tray-hidden.vbs')`""
+  Start-Process explorer.exe "`"$trayLnk`""
+  Ok 'Tray icon added (starts when you log in)'
+}
 
 # ---------------------------------------------------------------- 10. start + open setup wizard
 Step 'Starting LANFlix'

@@ -1,11 +1,12 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { legacyCss } from './legacy-css';
 
 const target = `http://127.0.0.1:${process.env.LANFLIX_PORT ?? 8080}`;
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), legacyCss()],
   server: {
     host: true,
     port: 5173,

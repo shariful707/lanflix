@@ -9,6 +9,7 @@ if not "%PORT%"=="" set PORT_NUM=%PORT%
 rem --- already running as a Windows service? just open the browser
 sc query lanflix.exe 2>nul | find "RUNNING" >nul
 if not errorlevel 1 (
+  start "" wscript.exe "%~dp0scripts\tray-hidden.vbs"
   if /i not "%1"=="nobrowser" start "" "http://localhost:%PORT_NUM%/"
   exit /b 0
 )

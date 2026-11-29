@@ -29,6 +29,7 @@ When the installer finishes, it prints the guest address (like `http://192.168.1
 | You want to… | Do this |
 |---|---|
 | Start LANFlix | It starts by itself if you said **Yes** to "start with Windows". Otherwise double-click **`START.bat`** (a tray icon appears). |
+| See who's watching | The **LANFlix tray icon** (next to the clock) lists who is watching what, and Windows shows a notification when someone presses Play. Turn notifications off in the tray menu. With the service install, the tray starts when you log in. |
 | Let a guest watch | Show them the **QR code** on the Admin dashboard, or tell them the address. They pick a profile (no password) and press Play. |
 | Manage movies | Open **LANFlix Admin** (Desktop shortcut, or `http://localhost:8080/admin`). Admin only works **on this PC**. |
 | Update | Double-click **`UPDATE.bat`**. Your library, profiles and settings are kept. |
@@ -43,6 +44,7 @@ When the installer finishes, it prints the guest address (like `http://192.168.1
 - A custom full-screen player: seek thumbnails, ±10 s, subtitles (size/background), audio tracks, quality (Auto/Original/1080p/720p/480p), Picture-in-Picture, resume prompt, "Next up".
 - Keyboard: **Space/K** play/pause · **←/→** ±10 s · **↑/↓** volume · **F** fullscreen · **M** mute. On phones, double-tap the left or right side to skip.
 - **Add to Home Screen** works on iPhone and Android.
+- Works in Chrome, Edge, Firefox, Safari (iOS 15+) and Samsung Internet, including older Android phones. If Samsung Internet shows odd colours, turn off **Settings → Labs → Use website dark theme**.
 
 ### What you (the host) get
 
@@ -158,3 +160,5 @@ cache/        transcodes, sprites, subtitles, optimized MP4s   (git-ignored)
 Design choices and trade-offs are listed in [DECISIONS.md](DECISIONS.md). CI (`.github/workflows/ci.yml`) runs typecheck, tests and the build on `windows-latest`, and attaches a prebuilt release ZIP to `v*` tags.
 
 LANFlix is an independent project. It is not affiliated with or endorsed by Netflix.
+
+Licensed under the [MIT License](LICENSE).

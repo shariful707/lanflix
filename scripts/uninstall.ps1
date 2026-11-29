@@ -38,6 +38,11 @@ Write-Host '  - Removing shortcuts'
 $desktop = [Environment]::GetFolderPath('Desktop')
 Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $desktop 'LANFlix.lnk'), (Join-Path $desktop 'LANFlix Admin.lnk')
 Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path ([Environment]::GetFolderPath('Programs')) 'LANFlix')
+Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path ([Environment]::GetFolderPath('Startup')) 'LANFlix tray.lnk')
+Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" -ErrorAction SilentlyContinue |
+  Where-Object { $_.CommandLine -like '*tray.cjs*' } |
+  ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+Remove-Item -Recurse -Force -ErrorAction SilentlyContinue 'HKCU:\Software\Classes\AppUserModelId\LANFlix.Tray'
 
 # 5. data (asks first)
 $data = Join-Path $Root 'data'
