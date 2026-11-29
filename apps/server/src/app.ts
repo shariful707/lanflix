@@ -1,3 +1,4 @@
+import pkg from '../package.json' with { type: 'json' };
 import fs from 'node:fs';
 import path from 'node:path';
 import Fastify, { type FastifyInstance } from 'fastify';
@@ -25,7 +26,7 @@ import { startMaintenance } from './utils/maintenance.js';
 import { reclassifyLibrary } from './library/classify.js';
 import { enrichMovie } from './library/metadata.js';
 
-export const VERSION = '1.0.0';
+export const VERSION: string = pkg.version;
 
 export interface BuildOptions {
   dataDir?: string;
