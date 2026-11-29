@@ -14,14 +14,29 @@ import { AudioSubsMenu, MenuShell, QualityMenu } from '../components/Player/Menu
 import { Spinner } from '../components/States';
 import { Img } from '../components/Img';
 import {
-  BackIcon, ExitFullscreenIcon, Forward10Icon, FullscreenIcon, GearIcon, MuteIcon, PauseIcon, PipIcon, PlayIcon,
-  Rewind10Icon, SubtitlesIcon, VolumeIcon, VolumeLowIcon,
+  BackIcon,
+  ExitFullscreenIcon,
+  Forward10Icon,
+  FullscreenIcon,
+  GearIcon,
+  MuteIcon,
+  PauseIcon,
+  PipIcon,
+  PlayIcon,
+  Rewind10Icon,
+  SubtitlesIcon,
+  VolumeIcon,
+  VolumeLowIcon,
 } from '../components/Icons';
 
 type Quality = 'auto' | 'original' | '1080p' | '720p' | '480p';
 type Phase = 'loading' | 'prompt' | 'starting' | 'ready' | 'error' | 'busy' | 'stopped';
 
-const SUB_SIZES = { small: 'text-[clamp(14px,2.2vw,22px)]', medium: 'text-[clamp(16px,3vw,32px)]', large: 'text-[clamp(20px,4vw,44px)]' };
+const SUB_SIZES = {
+  small: 'text-[clamp(14px,2.2vw,22px)]',
+  medium: 'text-[clamp(16px,3vw,32px)]',
+  large: 'text-[clamp(20px,4vw,44px)]',
+};
 
 export default function Watch() {
   const { id } = useParams();
@@ -39,6 +54,8 @@ export default function Watch() {
   const sess = useRef<{ sid: string; mode: PlaybackMode; offset: number } | null>(null);
   const token = useRef(0);
   const timeRef = useRef(0);
+  /** stream was released while the page was in the background; resume when it's visible again */
+  const parked = useRef(false);
   const pendingSeek = useRef<{ t: number; until: number } | null>(null);
   const hideTimer = useRef<number>();
   const startedOnce = useRef(false);
@@ -77,7 +94,8 @@ export default function Watch() {
     hlsRef.current?.destroy();
     hlsRef.current = null;
     const s = sess.current;
-    if (s) void api(`/stream/${s.sid}/stop`, { method: 'POST', body: {}, keepalive: true }).catch(() => undefined);
+    if (s)
+      void api(`/stream/${s.sid}/stop`, { method: 'POST', body: {}, keepalive: true }).catch(() => undefined);
     sess.current = null;
     const v = videoRef.current;
     if (v) {
@@ -92,7 +110,11 @@ export default function Watch() {
       if (!profileId || !duration) return;
       const t = completedHint ? duration : timeRef.current;
       if (t < 5) return;
-      void api(`/profiles/${profileId}/progress/${movieId}`, { method: 'PUT', body: { positionSec: t, durationSec: duration }, keepalive: true }).catch(() => undefined);
+      void api(`/profiles/${profileId}/progress/${movieId}`, {
+        method: 'PUT',
+        body: { positionSec: t, durationSec: duration },
+        keepalive: true,
+      }).catch(() => undefined);
     },
     [profileId, movieId, duration],
   );
@@ -158,7 +180,9 @@ export default function Watch() {
         } else {
           // Safari / iOS native HLS
           v.src = r.url;
-          v.addEventListener('loadedmetadata', () => v.currentTime > 1 && (v.currentTime = 0), { once: true });
+          v.addEventListener('loadedmetadata', () => v.currentTime > 1 && (v.currentTime = 0), {
+            once: true,
+          });
         }
         setPhase('ready');
         try {
@@ -180,6 +204,11 @@ export default function Watch() {
   const recover = useCallback(async () => {
     const s = sess.current;
     if (!s) return;
+    // never start a new stream for a page nobody is looking at (phone locked / app switched)
+    if (document.visibilityState === 'hidden') {
+      parked.current = true;
+      return;
+    }
     try {
       await post(`/stream/${s.sid}/ping`, { position: timeRef.current });
       // session alive → probably a transient network error; restart at the same point
@@ -197,7 +226,9 @@ export default function Watch() {
   useEffect(() => {
     if (!movie || startedOnce.current) return;
     startedOnce.current = true;
-    const preferred = prefs.subLang ? movie.subtitles.find((s) => !s.image && s.language === prefs.subLang) : undefined;
+    const preferred = prefs.subLang
+      ? movie.subtitles.find((s) => !s.image && s.language === prefs.subLang)
+      : undefined;
     const forced = movie.subtitles.find((s) => s.forced && !s.image);
     const initialSub = preferred?.id ?? forced?.id ?? null;
     setSubId(initialSub);
@@ -221,6 +252,7 @@ export default function Watch() {
 
   // heartbeat + periodic progress save
   useEffect(() => {
+    const video = videoRef.current;
     const ping = setInterval(() => {
       const s = sess.current;
       if (!s) return;
@@ -229,22 +261,56 @@ export default function Watch() {
           teardown();
           setErrMsg(e.message);
           setPhase('stopped');
-        } else if (e instanceof ApiError && e.status === 404 && !videoRef.current?.paused) void start(timeRef.current);
+        } else if (e instanceof ApiError && e.status === 404) {
+          // session timed out: restart only if someone is actually watching right now
+          if (document.visibilityState === 'hidden' || videoRef.current?.paused) parked.current = true;
+          else void start(timeRef.current);
+        }
       });
     }, 15_000);
     const save = setInterval(() => !videoRef.current?.paused && saveProgress(), 10_000);
-    const onHide = () => document.visibilityState === 'hidden' && saveProgress();
+    let hideTimer: ReturnType<typeof setTimeout> | undefined;
+    // phone locked / switched app: iOS pauses the video and freezes our timers, so the
+    // server would only notice after the heartbeat timeout. Release the stream right away
+    // (unless it keeps playing, e.g. Picture-in-Picture or AirPlay).
+    const releaseIfIdle = () => {
+      const s = sess.current;
+      const v = videoRef.current;
+      if (!s || !v || !v.paused || document.visibilityState !== 'hidden') return;
+      parked.current = true;
+      teardown();
+    };
+    const resumeParked = () => {
+      if (!parked.current || document.visibilityState !== 'visible') return;
+      parked.current = false;
+      void start(timeRef.current); // pick up where we left off (shows "tap to play" if needed)
+    };
+    const onHide = () => {
+      clearTimeout(hideTimer);
+      video?.removeEventListener('pause', releaseIfIdle);
+      if (document.visibilityState === 'hidden') {
+        saveProgress();
+        releaseIfIdle();
+        video?.addEventListener('pause', releaseIfIdle, { once: true }); // iOS pauses it a moment later
+        hideTimer = setTimeout(releaseIfIdle, 3000);
+      } else resumeParked();
+    };
     // tab closed / hard navigation: React cleanup won't run, so stop the session with a beacon
     const onPageHide = () => {
       saveProgress();
       const s = sess.current;
-      if (s && navigator.sendBeacon) navigator.sendBeacon(`/api/stream/${s.sid}/stop`, new Blob(['{}'], { type: 'application/json' }));
+      if (s && navigator.sendBeacon)
+        navigator.sendBeacon(`/api/stream/${s.sid}/stop`, new Blob(['{}'], { type: 'application/json' }));
     };
     document.addEventListener('visibilitychange', onHide);
     window.addEventListener('pagehide', onPageHide);
+    video?.addEventListener('play', resumeParked); // session timed out while paused, then Play pressed
     return () => {
       clearInterval(ping);
       clearInterval(save);
+      clearTimeout(hideTimer);
+      video?.removeEventListener('pause', releaseIfIdle);
+      video?.removeEventListener('play', resumeParked);
       document.removeEventListener('visibilitychange', onHide);
       window.removeEventListener('pagehide', onPageHide);
     };
@@ -467,14 +533,16 @@ export default function Watch() {
   /* ------------------------------------------------------------ touch: double-tap to skip */
   const lastTap = useRef(0);
   const onSurfaceClick = (e: React.MouseEvent) => {
-    const touch = (e.nativeEvent as PointerEvent).pointerType === 'touch' || matchMedia('(pointer: coarse)').matches;
+    const touch =
+      (e.nativeEvent as PointerEvent).pointerType === 'touch' || matchMedia('(pointer: coarse)').matches;
     if (!touch) {
       togglePlay();
       return;
     }
     const now = Date.now();
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    const side = e.clientX - r.left < r.width * 0.35 ? 'back' : e.clientX - r.left > r.width * 0.65 ? 'fwd' : null;
+    const side =
+      e.clientX - r.left < r.width * 0.35 ? 'back' : e.clientX - r.left > r.width * 0.65 ? 'fwd' : null;
     if (now - lastTap.current < 300 && side) {
       seek(timeRef.current + (side === 'fwd' ? 10 : -10));
       setFlash(side);
@@ -509,7 +577,8 @@ export default function Watch() {
   };
 
   const subText = useMemo(() => activeCues(cues, time).map((c) => cueText(c.text)), [cues, time]);
-  const showNext = !!next && duration > 120 && (ended || (duration - time < (movie?.nextEpisode ? 40 : 20) && time > 0));
+  const showNext =
+    !!next && duration > 120 && (ended || (duration - time < (movie?.nextEpisode ? 40 : 20) && time > 0));
   const vol = prefs.muted ? 0 : prefs.volume;
   const VolIcon = vol === 0 ? MuteIcon : vol < 0.5 ? VolumeLowIcon : VolumeIcon;
   const resumeAt = movie?.progress?.positionSec ?? 0;
@@ -551,16 +620,31 @@ export default function Watch() {
       />
 
       {/* click surface */}
-      <div className="absolute inset-0" onClick={onSurfaceClick} onDoubleClick={(e) => !matchMedia('(pointer: coarse)').matches && (e.preventDefault(), toggleFs())} />
+      <div
+        className="absolute inset-0"
+        onClick={onSurfaceClick}
+        onDoubleClick={(e) => !matchMedia('(pointer: coarse)').matches && (e.preventDefault(), toggleFs())}
+      />
 
       {/* subtitles */}
       {subText.length > 0 && (
-        <div className={cx('pointer-events-none absolute inset-x-0 flex flex-col items-center px-[6%] text-center transition-all duration-300', controls ? 'bottom-32 sm:bottom-36' : 'bottom-[7%]')}>
+        <div
+          className={cx(
+            'pointer-events-none absolute inset-x-0 flex flex-col items-center px-[6%] text-center transition-all duration-300',
+            controls ? 'bottom-32 sm:bottom-36' : 'bottom-[7%]',
+          )}
+        >
           {subText.map((t, i) => (
             <span
               key={i}
-              className={cx('whitespace-pre-line font-semibold leading-snug text-white', SUB_SIZES[prefs.subSize], prefs.subBackground ? 'rounded bg-black/70 px-3 py-0.5' : '')}
-              style={{ textShadow: prefs.subBackground ? undefined : '0 0 6px #000, 0 2px 3px #000, 0 0 2px #000' }}
+              className={cx(
+                'whitespace-pre-line font-semibold leading-snug text-white',
+                SUB_SIZES[prefs.subSize],
+                prefs.subBackground ? 'rounded bg-black/70 px-3 py-0.5' : '',
+              )}
+              style={{
+                textShadow: prefs.subBackground ? undefined : '0 0 6px #000, 0 2px 3px #000, 0 0 2px #000',
+              }}
             >
               {t}
             </span>
@@ -576,7 +660,10 @@ export default function Watch() {
             initial={{ opacity: 0, scale: 0.8 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0 }}
-            className={cx('pointer-events-none absolute top-1/2 -translate-y-1/2 rounded-full bg-black/50 p-5', flash === 'back' ? 'left-[15%]' : 'right-[15%]')}
+            className={cx(
+              'pointer-events-none absolute top-1/2 -translate-y-1/2 rounded-full bg-black/50 p-5',
+              flash === 'back' ? 'left-[15%]' : 'right-[15%]',
+            )}
           >
             {flash === 'back' ? <Rewind10Icon size={44} /> : <Forward10Icon size={44} />}
           </motion.div>
@@ -585,10 +672,18 @@ export default function Watch() {
 
       {/* center states */}
       <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-        {(phase === 'loading' || phase === 'starting' || (phase === 'ready' && waiting && !paused) || pendingSeek.current) && !needsTap && <Spinner size={72} />}
+        {(phase === 'loading' ||
+          phase === 'starting' ||
+          (phase === 'ready' && waiting && !paused) ||
+          pendingSeek.current) &&
+          !needsTap && <Spinner size={72} />}
       </div>
       {phase === 'ready' && (needsTap || (paused && !waiting && !ended)) && (
-        <button aria-label="Play" onClick={togglePlay} className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/45 p-6 backdrop-blur-sm transition hover:scale-105 hover:bg-black/60">
+        <button
+          aria-label="Play"
+          onClick={togglePlay}
+          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/45 p-6 backdrop-blur-sm transition hover:scale-105 hover:bg-black/60"
+        >
           <PlayIcon size={56} />
         </button>
       )}
@@ -596,18 +691,34 @@ export default function Watch() {
       {/* resume prompt */}
       <AnimatePresence>
         {phase === 'prompt' && movie && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 z-20 flex items-center justify-center bg-black/70 p-6 backdrop-blur-md">
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="absolute inset-0 z-20 flex items-center justify-center bg-black/70 p-6 backdrop-blur-md"
+          >
             <div className="absolute inset-0 -z-10 opacity-30">
               <Img src={movie.backdrop} alt="" className="h-full w-full" />
             </div>
-            <motion.div initial={{ y: 20, scale: 0.97 }} animate={{ y: 0, scale: 1 }} className="w-full max-w-md text-center">
+            <motion.div
+              initial={{ y: 20, scale: 0.97 }}
+              animate={{ y: 0, scale: 1 }}
+              className="w-full max-w-md text-center"
+            >
               <h2 className="mb-1 font-display text-5xl">{movie.title}</h2>
               <p className="mb-8 text-muted">You stopped at {fmtTime(resumeAt)}</p>
               <div className="flex flex-col gap-3">
-                <button autoFocus onClick={() => start(resumeAt)} className="flex items-center justify-center gap-2 rounded-md bg-ink py-3 text-lg font-bold text-black hover:bg-ink/85">
+                <button
+                  autoFocus
+                  onClick={() => start(resumeAt)}
+                  className="flex items-center justify-center gap-2 rounded-md bg-ink py-3 text-lg font-bold text-black hover:bg-ink/85"
+                >
                   <PlayIcon size={22} /> Resume from {fmtTime(resumeAt)}
                 </button>
-                <button onClick={() => start(0)} className="rounded-md bg-white/15 py-3 text-lg font-semibold hover:bg-white/25">
+                <button
+                  onClick={() => start(0)}
+                  className="rounded-md bg-white/15 py-3 text-lg font-semibold hover:bg-white/25"
+                >
                   Start over
                 </button>
               </div>
@@ -620,15 +731,27 @@ export default function Watch() {
       {(phase === 'error' || phase === 'busy' || phase === 'stopped') && (
         <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/80 p-6 text-center">
           <div className="max-w-md">
-            <h2 className="mb-3 text-2xl font-semibold">{phase === 'busy' ? 'The cinema is busy' : phase === 'stopped' ? 'Playback stopped' : "Couldn't play this movie"}</h2>
+            <h2 className="mb-3 text-2xl font-semibold">
+              {phase === 'busy'
+                ? 'The cinema is busy'
+                : phase === 'stopped'
+                  ? 'Playback stopped'
+                  : "Couldn't play this movie"}
+            </h2>
             <p className="mb-6 text-muted">{errMsg}</p>
             <div className="flex flex-wrap justify-center gap-3">
               {phase === 'busy' && prefs.quality !== '480p' && (
-                <button onClick={() => changeQuality('480p')} className="rounded bg-ink px-5 py-2 font-semibold text-black">
+                <button
+                  onClick={() => changeQuality('480p')}
+                  className="rounded bg-ink px-5 py-2 font-semibold text-black"
+                >
                   Try 480p
                 </button>
               )}
-              <button onClick={() => start(timeRef.current)} className="rounded bg-white/15 px-5 py-2 font-semibold hover:bg-white/25">
+              <button
+                onClick={() => start(timeRef.current)}
+                className="rounded bg-white/15 px-5 py-2 font-semibold hover:bg-white/25"
+              >
                 Try again
               </button>
               <button onClick={() => nav(-1)} className="rounded px-5 py-2 text-muted hover:text-ink">
@@ -641,13 +764,28 @@ export default function Watch() {
 
       {/* next up */}
       <AnimatePresence>
-        {showNext && next && phase === 'ready' && <NextUp key="next" next={next} ended={ended} onPlay={() => nav(`/watch/${next.id}`, { replace: true })} />}
+        {showNext && next && phase === 'ready' && (
+          <NextUp
+            key="next"
+            next={next}
+            ended={ended}
+            onPlay={() => nav(`/watch/${next.id}`, { replace: true })}
+          />
+        )}
       </AnimatePresence>
 
       {/* chrome */}
-      <motion.div className="pointer-events-none absolute inset-0" animate={{ opacity: controls || phase !== 'ready' ? 1 : 0 }} transition={{ duration: 0.3 }}>
+      <motion.div
+        className="pointer-events-none absolute inset-0"
+        animate={{ opacity: controls || phase !== 'ready' ? 1 : 0 }}
+        transition={{ duration: 0.3 }}
+      >
         <div className="pointer-events-auto absolute inset-x-0 top-0 flex items-center gap-4 bg-gradient-to-b from-black/80 to-transparent px-4 pb-12 pt-4 sm:px-8">
-          <button aria-label="Back" onClick={() => nav(-1)} className="rounded-full p-2 transition hover:bg-white/10">
+          <button
+            aria-label="Back"
+            onClick={() => nav(-1)}
+            className="rounded-full p-2 transition hover:bg-white/10"
+          >
             <BackIcon size={30} />
           </button>
           <div className="min-w-0">
@@ -660,7 +798,11 @@ export default function Watch() {
                 </span>
               )}
             </p>
-            {mode && <p className="text-xs uppercase tracking-wider text-muted">{mode === 'direct' ? 'Direct play' : mode === 'remux' ? 'Direct stream' : 'Transcoding'}</p>}
+            {mode && (
+              <p className="text-xs uppercase tracking-wider text-muted">
+                {mode === 'direct' ? 'Direct play' : mode === 'remux' ? 'Direct stream' : 'Transcoding'}
+              </p>
+            )}
           </div>
         </div>
 
@@ -668,9 +810,18 @@ export default function Watch() {
           <div className="pointer-events-auto absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/50 to-transparent px-4 pb-4 pt-20 sm:px-8 sm:pb-6">
             <div className="flex items-center gap-3">
               <div className="flex-1">
-                <SeekBar duration={duration} current={time} available={avail} sprites={sprites} onSeek={seek} onScrub={setScrubbing} />
+                <SeekBar
+                  duration={duration}
+                  current={time}
+                  available={avail}
+                  sprites={sprites}
+                  onSeek={seek}
+                  onScrub={setScrubbing}
+                />
               </div>
-              <span className="w-[4.5rem] text-right text-sm tabular-nums text-ink/90">-{fmtTime(Math.max(0, duration - time))}</span>
+              <span className="w-[4.5rem] text-right text-sm tabular-nums text-ink/90">
+                -{fmtTime(Math.max(0, duration - time))}
+              </span>
             </div>
             <div className="mt-2 flex items-center gap-1 sm:gap-3">
               <CtrlButton label={paused ? 'Play (k)' : 'Pause (k)'} onClick={togglePlay}>
@@ -703,7 +854,10 @@ export default function Watch() {
               </span>
               <div className="ml-auto flex items-center gap-1 sm:gap-3">
                 <div className="relative">
-                  <CtrlButton label="Audio & subtitles" onClick={() => setMenu(menu === 'subs' ? null : 'subs')}>
+                  <CtrlButton
+                    label="Audio & subtitles"
+                    onClick={() => setMenu(menu === 'subs' ? null : 'subs')}
+                  >
                     <SubtitlesIcon size={28} />
                   </CtrlButton>
                   <AnimatePresence>
@@ -753,7 +907,15 @@ export default function Watch() {
   );
 }
 
-function CtrlButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
+function CtrlButton({
+  label,
+  onClick,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
   return (
     <button
       aria-label={label}
@@ -769,7 +931,15 @@ function CtrlButton({ label, onClick, children }: { label: string; onClick: () =
   );
 }
 
-function NextUp({ next, ended, onPlay }: { next: { id: number; title: string; backdrop: string | null; poster: string | null }; ended: boolean; onPlay: () => void }) {
+function NextUp({
+  next,
+  ended,
+  onPlay,
+}: {
+  next: { id: number; title: string; backdrop: string | null; poster: string | null };
+  ended: boolean;
+  onPlay: () => void;
+}) {
   const [count, setCount] = useState(10);
   useEffect(() => {
     if (!ended) return;
@@ -791,7 +961,10 @@ function NextUp({ next, ended, onPlay }: { next: { id: number; title: string; ba
       <div className="p-4">
         <p className="text-xs uppercase tracking-wider text-muted">Next up</p>
         <p className="mb-3 truncate text-lg font-semibold">{next.title}</p>
-        <button onClick={onPlay} className="flex w-full items-center justify-center gap-2 rounded bg-ink py-2 font-semibold text-black hover:bg-ink/85">
+        <button
+          onClick={onPlay}
+          className="flex w-full items-center justify-center gap-2 rounded bg-ink py-2 font-semibold text-black hover:bg-ink/85"
+        >
           <PlayIcon size={18} /> {ended ? `Playing in ${Math.max(0, count)}s` : 'Play now'}
         </button>
       </div>

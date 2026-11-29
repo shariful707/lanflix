@@ -12,10 +12,22 @@ interface DashboardData {
   uptimeSec: number;
   port: number;
   lan: { name: string; address: string; url: string; qr: string }[];
+  localUrl?: string;
   ffmpeg: { source: string; version: string | null; nvenc: boolean; gpuName: string | null };
   hwAccel: boolean;
   cinemaOpen: boolean;
-  counts: { movies: number; published: number; unmatched: number; missing: number; hidden: number; profiles: number; libraries: number; shows: number; episodes: number; tmdbConfigured: boolean };
+  counts: {
+    movies: number;
+    published: number;
+    unmatched: number;
+    missing: number;
+    hidden: number;
+    profiles: number;
+    libraries: number;
+    shows: number;
+    episodes: number;
+    tmdbConfigured: boolean;
+  };
   streams: StreamInfo[];
   scans: ScanProgress[];
   jobs: { meta: number; heavy: number };
@@ -23,8 +35,16 @@ interface DashboardData {
 
 export default function Dashboard() {
   const qc = useQueryClient();
-  const { data } = useQuery({ queryKey: ['admin', 'dashboard'], queryFn: () => get<DashboardData>('/admin/dashboard'), refetchInterval: 15_000 });
-  const { data: polled } = useQuery({ queryKey: ['admin', 'stats'], queryFn: () => get<SystemStats>('/admin/system-stats'), refetchInterval: 10_000 });
+  const { data } = useQuery({
+    queryKey: ['admin', 'dashboard'],
+    queryFn: () => get<DashboardData>('/admin/dashboard'),
+    refetchInterval: 15_000,
+  });
+  const { data: polled } = useQuery({
+    queryKey: ['admin', 'stats'],
+    queryFn: () => get<SystemStats>('/admin/system-stats'),
+    refetchInterval: 10_000,
+  });
   const live = useLive();
   const stats = live.stats ?? polled;
   const streams = live.streams ?? data?.streams ?? [];
@@ -55,19 +75,29 @@ export default function Dashboard() {
 
       {data.counts.libraries === 0 && (
         <div className="mb-6 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm">
-          No movie folders yet. <Link className="font-semibold underline" to="/admin/libraries">Add a library</Link> to get started.
+          No movie folders yet.{' '}
+          <Link className="font-semibold underline" to="/admin/libraries">
+            Add a library
+          </Link>{' '}
+          to get started.
         </div>
       )}
       {!data.counts.tmdbConfigured && data.counts.movies > 0 && (
         <div className="mb-6 rounded-xl border border-line bg-surface p-4 text-sm">
-          <b>Tip:</b> add a free TMDB API key in <Link className="font-semibold underline" to="/admin/settings">Settings</Link> to replace the video-frame
-          posters with real posters, descriptions, cast, genres and trailers. Genre rows on the guest home page need it too.
+          <b>Tip:</b> add a free TMDB API key in{' '}
+          <Link className="font-semibold underline" to="/admin/settings">
+            Settings
+          </Link>{' '}
+          to replace the video-frame posters with real posters, descriptions, cast, genres and trailers. Genre
+          rows on the guest home page need it too.
         </div>
       )}
       {data.counts.hidden > 0 && (
         <div className="mb-6 rounded-xl border border-sky-500/30 bg-sky-500/10 p-4 text-sm">
           {data.counts.hidden} movie{data.counts.hidden > 1 ? 's are' : ' is'} hidden from guests.{' '}
-          <Link className="font-semibold underline" to="/admin/movies?filter=unpublished">Review & publish</Link>
+          <Link className="font-semibold underline" to="/admin/movies?filter=unpublished">
+            Review & publish
+          </Link>
         </div>
       )}
 
@@ -75,9 +105,17 @@ export default function Dashboard() {
         <Card title="Guest link" className="lg:row-span-2">
           {primary ? (
             <div className="flex flex-col items-center text-center">
-              <img src={primary.qr} alt={`QR code for ${primary.url}`} className="mb-4 w-full max-w-[260px] rounded-xl bg-white p-2" />
-              <p className="mb-1 text-2xl font-semibold tracking-tight">{primary.url.replace('http://', '')}</p>
-              <p className="mb-4 text-xs text-muted">Scan with a phone on the same Wi-Fi, or type the address in any browser.</p>
+              <img
+                src={primary.qr}
+                alt={`QR code for ${primary.url}`}
+                className="mb-4 w-full max-w-[260px] rounded-xl bg-white p-2"
+              />
+              <p className="mb-1 text-2xl font-semibold tracking-tight">
+                {primary.url.replace('http://', '')}
+              </p>
+              <p className="mb-4 text-xs text-muted">
+                Scan with a phone on the same Wi-Fi, or type the address in any browser.
+              </p>
               <Button
                 size="sm"
                 onClick={async () => {
@@ -92,6 +130,12 @@ export default function Dashboard() {
               >
                 {copied ? 'Copied!' : 'Copy link'}
               </Button>
+              {data.localUrl && (
+                <p className="mt-4 text-xs text-muted">
+                  Also works without the number (iPhone, Mac, Windows, newer Android):{' '}
+                  <span className="font-semibold text-ink">{data.localUrl.replace('http://', '')}</span>
+                </p>
+              )}
               {data.lan.length > 1 && (
                 <div className="mt-5 w-full border-t border-line pt-3 text-left text-xs text-muted">
                   Other addresses:
@@ -105,23 +149,53 @@ export default function Dashboard() {
               )}
             </div>
           ) : (
-            <p className="text-sm text-muted">No network adapter found. Connect this PC to Wi-Fi or Ethernet.</p>
+            <p className="text-sm text-muted">
+              No network adapter found. Connect this PC to Wi-Fi or Ethernet.
+            </p>
           )}
         </Card>
 
         <Card title="Hardware">
           <div className="mb-4 flex items-center gap-2">
-            {data.ffmpeg.nvenc ? <Badge tone="green">NVENC ON</Badge> : <Badge tone="yellow">CPU encoding</Badge>}
-            <span className="truncate text-sm">{data.ffmpeg.gpuName ?? (data.ffmpeg.nvenc ? 'NVIDIA GPU' : 'No NVIDIA GPU detected')}</span>
+            {data.ffmpeg.nvenc ? (
+              <Badge tone="green">NVENC ON</Badge>
+            ) : (
+              <Badge tone="yellow">CPU encoding</Badge>
+            )}
+            <span className="truncate text-sm">
+              {data.ffmpeg.gpuName ?? (data.ffmpeg.nvenc ? 'NVIDIA GPU' : 'No NVIDIA GPU detected')}
+            </span>
           </div>
           <div className="space-y-3">
             <Meter label="CPU" value={stats?.cpu} />
-            <Meter label="RAM" value={stats?.memory.used} max={stats?.memory.total ?? 1} detail={stats ? `${fmtBytes(stats.memory.used)} / ${fmtBytes(stats.memory.total)}` : undefined} />
-            <Meter label="GPU" value={stats?.gpu?.utilization ?? null} detail={stats?.gpu ? `${stats.gpu.utilization ?? 0}%${stats.gpu.temperatureC ? ` · ${stats.gpu.temperatureC}°C` : ''}` : 'n/a'} />
+            <Meter
+              label="RAM"
+              value={stats?.memory.used}
+              max={stats?.memory.total ?? 1}
+              detail={stats ? `${fmtBytes(stats.memory.used)} / ${fmtBytes(stats.memory.total)}` : undefined}
+            />
+            <Meter
+              label="GPU"
+              value={stats?.gpu?.utilization ?? null}
+              detail={
+                stats?.gpu
+                  ? `${stats.gpu.utilization ?? 0}%${stats.gpu.temperatureC ? ` · ${stats.gpu.temperatureC}°C` : ''}`
+                  : 'n/a'
+              }
+            />
             {stats?.gpu?.encoder != null && <Meter label="NVENC encoder" value={stats.gpu.encoder} />}
-            <Meter label="GPU memory" value={stats?.gpu?.memoryUsedMB ?? null} max={stats?.gpu?.memoryTotalMB ?? 1} detail={stats?.gpu ? `${stats.gpu.memoryUsedMB} / ${stats.gpu.memoryTotalMB} MB` : 'n/a'} />
+            <Meter
+              label="GPU memory"
+              value={stats?.gpu?.memoryUsedMB ?? null}
+              max={stats?.gpu?.memoryTotalMB ?? 1}
+              detail={stats?.gpu ? `${stats.gpu.memoryUsedMB} / ${stats.gpu.memoryTotalMB} MB` : 'n/a'}
+            />
           </div>
-          {!data.ffmpeg.version && <p className="mt-4 rounded bg-red-500/10 p-2 text-xs text-red-300">FFmpeg not found — install it with: winget install Gyan.FFmpeg</p>}
+          {!data.ffmpeg.version && (
+            <p className="mt-4 rounded bg-red-500/10 p-2 text-xs text-red-300">
+              FFmpeg not found — install it with: winget install Gyan.FFmpeg
+            </p>
+          )}
         </Card>
 
         <Card title="Library">
@@ -136,21 +210,43 @@ export default function Dashboard() {
                   : ['Missing files', data.counts.missing, '/admin/movies?filter=missing'],
               ] as [string, number, string][]
             ).map(([l, n, to]) => (
-              <Link key={l as string} to={to as string} className="rounded-lg bg-bg p-3 transition hover:bg-surface-3">
+              <Link
+                key={l as string}
+                to={to as string}
+                className="rounded-lg bg-bg p-3 transition hover:bg-surface-3"
+              >
                 <p className="text-2xl font-semibold tabular-nums">{n}</p>
                 <p className="text-xs text-muted">{l}</p>
               </Link>
             ))}
           </div>
           <div className="mt-4 space-y-3">
-            <Meter label="Transcode cache" value={stats?.cache.bytes ?? 0} max={stats?.cache.limitBytes ?? 1} detail={stats ? `${fmtBytes(stats.cache.bytes)} / ${fmtBytes(stats.cache.limitBytes)}` : undefined} />
-            {stats?.cache.disk && <p className="text-xs text-muted">{fmtBytes(stats.cache.disk.free)} free on the cache drive</p>}
-            {(data.jobs.meta > 0 || data.jobs.heavy > 0) && <p className="text-xs text-muted">Background jobs: {data.jobs.meta + data.jobs.heavy} queued (posters, thumbnails)</p>}
+            <Meter
+              label="Transcode cache"
+              value={stats?.cache.bytes ?? 0}
+              max={stats?.cache.limitBytes ?? 1}
+              detail={
+                stats ? `${fmtBytes(stats.cache.bytes)} / ${fmtBytes(stats.cache.limitBytes)}` : undefined
+              }
+            />
+            {stats?.cache.disk && (
+              <p className="text-xs text-muted">{fmtBytes(stats.cache.disk.free)} free on the cache drive</p>
+            )}
+            {(data.jobs.meta > 0 || data.jobs.heavy > 0) && (
+              <p className="text-xs text-muted">
+                Background jobs: {data.jobs.meta + data.jobs.heavy} queued (posters, thumbnails)
+              </p>
+            )}
           </div>
           {scans.map((s) => (
             <div key={s.libraryId} className="mt-4 text-xs">
               <p className="mb-1 truncate text-muted">Scanning {s.path}…</p>
-              <Meter label={s.current ?? ''} value={s.processed} max={Math.max(1, s.found)} detail={`${s.processed}/${s.found}`} />
+              <Meter
+                label={s.current ?? ''}
+                value={s.processed}
+                max={Math.max(1, s.found)}
+                detail={`${s.processed}/${s.found}`}
+              />
             </div>
           ))}
         </Card>
@@ -184,15 +280,26 @@ export default function Dashboard() {
                       <td className="px-2 py-2.5 tabular-nums">
                         {fmtTime(s.position)} / {fmtTime(s.durationSec)}
                         <div className="mt-1 h-1 w-28 overflow-hidden rounded-full bg-surface-3">
-                          <div className="h-full bg-accent" style={{ width: `${(s.position / Math.max(1, s.durationSec)) * 100}%` }} />
+                          <div
+                            className="h-full bg-accent"
+                            style={{ width: `${(s.position / Math.max(1, s.durationSec)) * 100}%` }}
+                          />
                         </div>
                       </td>
                       <td className="px-2 py-2.5" title={s.reasons.join('\n')}>
-                        <Badge tone={s.mode === 'direct' ? 'green' : s.mode === 'remux' ? 'blue' : 'accent'}>{s.mode}</Badge>
-                        {s.mode === 'transcode' && s.hw && <span className="ml-1 text-xs text-muted">{s.hw === 'cpu' ? 'CPU' : 'NVENC'}</span>}
-                        {s.failed && <p className="mt-1 max-w-[200px] truncate text-xs text-red-300">{s.failed}</p>}
+                        <Badge tone={s.mode === 'direct' ? 'green' : s.mode === 'remux' ? 'blue' : 'accent'}>
+                          {s.mode}
+                        </Badge>
+                        {s.mode === 'transcode' && s.hw && (
+                          <span className="ml-1 text-xs text-muted">{s.hw === 'cpu' ? 'CPU' : 'NVENC'}</span>
+                        )}
+                        {s.failed && (
+                          <p className="mt-1 max-w-[200px] truncate text-xs text-red-300">{s.failed}</p>
+                        )}
                       </td>
-                      <td className="px-2 py-2.5 tabular-nums text-muted">{s.bitrateKbps ? `${(s.bitrateKbps / 1000).toFixed(1)} Mbps` : '—'}</td>
+                      <td className="px-2 py-2.5 tabular-nums text-muted">
+                        {s.bitrateKbps ? `${(s.bitrateKbps / 1000).toFixed(1)} Mbps` : '—'}
+                      </td>
                       <td className="px-2 py-2.5 text-right">
                         <Button size="sm" variant="danger" onClick={() => del(`/admin/streams/${s.id}`)}>
                           Stop

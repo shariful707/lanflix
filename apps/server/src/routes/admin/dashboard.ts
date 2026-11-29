@@ -14,20 +14,34 @@ export function listenPort(ctx: Ctx): number {
 
 let cacheSizeMemo = { at: 0, bytes: 0 };
 function cacheBytes(ctx: Ctx) {
-  if (Date.now() - cacheSizeMemo.at > 15_000) cacheSizeMemo = { at: Date.now(), bytes: dirSize(ctx.cache.root) };
+  if (Date.now() - cacheSizeMemo.at > 15_000)
+    cacheSizeMemo = { at: Date.now(), bytes: dirSize(ctx.cache.root) };
   return cacheSizeMemo.bytes;
 }
 
 async function gpuStats() {
   const r = await run(
     'nvidia-smi',
-    ['--query-gpu=name,utilization.gpu,utilization.encoder,memory.used,memory.total,temperature.gpu', '--format=csv,noheader,nounits'],
+    [
+      '--query-gpu=name,utilization.gpu,utilization.encoder,memory.used,memory.total,temperature.gpu',
+      '--format=csv,noheader,nounits',
+    ],
     { timeoutMs: 4000 },
   );
   if (r.code !== 0) return null;
-  const [name, util, enc, used, total, temp] = r.stdout.split('\n')[0].split(',').map((s) => s.trim());
+  const [name, util, enc, used, total, temp] = r.stdout
+    .split('\n')[0]
+    .split(',')
+    .map((s) => s.trim());
   const num = (s: string) => (Number.isFinite(Number(s)) ? Number(s) : null);
-  return { name, utilization: num(util), encoder: num(enc), memoryUsedMB: num(used), memoryTotalMB: num(total), temperatureC: num(temp) };
+  return {
+    name,
+    utilization: num(util),
+    encoder: num(enc),
+    memoryUsedMB: num(used),
+    memoryTotalMB: num(total),
+    temperatureC: num(temp),
+  };
 }
 
 export async function systemStats(ctx: Ctx) {
@@ -79,7 +93,14 @@ export const dashboardRoutes = (ctx: Ctx) => async (app: FastifyInstance) => {
       uptimeSec: Math.round((Date.now() - started) / 1000),
       port,
       lan,
-      ffmpeg: { source: ctx.ffmpeg.source, version: ctx.ffmpeg.version, nvenc: ctx.ffmpeg.nvenc, gpuName: ctx.ffmpeg.gpuName },
+      // mDNS name published by index.ts; keeps working when the router hands out a new IP
+      localUrl: `http://lanflix.local${port === 80 ? '' : `:${port}`}`,
+      ffmpeg: {
+        source: ctx.ffmpeg.source,
+        version: ctx.ffmpeg.version,
+        nvenc: ctx.ffmpeg.nvenc,
+        gpuName: ctx.ffmpeg.gpuName,
+      },
       hwAccel: ctx.settings.get('hwAccel'),
       cinemaOpen: ctx.settings.get('cinemaOpen'),
       counts: {
